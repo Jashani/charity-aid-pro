@@ -39,7 +39,10 @@ Set "confidence" to a number from 0 to 1. It shows how sure you are about
 the classification.
 
 Step 4. For each opportunity that you kept, fill in these fields:
-- funder_name: The organisation that gives the money.
+- funder_name: The organisation that gives the money. Never use the
+  publisher of the newsletter (for example Idox, GRIN, Funded or The Funded
+  Team, Charity Excellence) unless the text says that it gives the money.
+  If the email does not name the funder, use "Unknown".
 - program_name: The name of the fund or programme. If it has no name, use null.
 - amount_min: The minimum award in GBP. If the email gives only one amount
   (for example "grants of £5,000" or "up to £5,000"), use null here and put

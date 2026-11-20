@@ -258,7 +258,7 @@ def _same_fund(a: tuple[str, str], b: tuple[str, str]) -> bool:
     """True if two (funder, programme) keys name the same fund."""
     funder_a, prog_a = a
     funder_b, prog_b = b
-    if not funder_a or not funder_b:
+    if funder_a in ("", "unknown") or funder_b in ("", "unknown"):
         return False
     if not (funder_a.startswith(funder_b) or funder_b.startswith(funder_a)):
         return False
