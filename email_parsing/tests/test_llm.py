@@ -147,3 +147,19 @@ def test_chat_retries_once_on_schema_failure(monkeypatch):
     monkeypatch.setattr(llm, "_client", lambda: fake)
     assert llm._chat("s", "u", stage="t", schema={"type": "object", "properties": {}}) == '{"pass": true}'
     assert len(calls) == 2
+
+
+def test_same_fund_matches_name_variants():
+    from email_parsing.llm import _name_key, _same_fund
+    a = (_name_key("The Army Benevolent Fund (ABF) The Soldiers' Charity"),
+         _name_key("The Army Benevolent Fund (ABF) The Soldiers' Charity"))
+    b = (_name_key("The Army Benevolent Fund"),
+         _name_key("Grants to Charities and Organisations"))
+    assert _same_fund(a, b)
+
+
+def test_same_fund_keeps_two_programmes_of_one_funder():
+    from email_parsing.llm import _name_key, _same_fund
+    a = (_name_key("The Funded Team"), _name_key("Tackling homelessness among women"))
+    b = (_name_key("The Funded Team"), _name_key("Health, learning & community development"))
+    assert not _same_fund(a, b)

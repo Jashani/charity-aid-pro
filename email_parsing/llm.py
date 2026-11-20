@@ -245,6 +245,31 @@ def _mark_if_closed(opp: FundingOpportunity, email_date: str) -> None:
         opp.dismissal_reason = f"Closed: the deadline {deadline} is before the email date {received}."
 
 
+
+def _name_key(name: str | None) -> str:
+    """Lower case, without text in brackets, a leading "the" or punctuation."""
+    text = re.sub(r"\([^)]*\)", " ", (name or "").casefold())
+    text = re.sub(r"[^a-z0-9 ]+", " ", text)
+    text = re.sub(r"^\s*the\s+", "", text)
+    return " ".join(text.split())
+
+
+def _same_fund(a: tuple[str, str], b: tuple[str, str]) -> bool:
+    """True if two (funder, programme) keys name the same fund."""
+    funder_a, prog_a = a
+    funder_b, prog_b = b
+    if not funder_a or not funder_b:
+        return False
+    if not (funder_a.startswith(funder_b) or funder_b.startswith(funder_a)):
+        return False
+    unknown = ("", "unknown")
+    if prog_a in unknown or prog_b in unknown:
+        return True
+    # A programme named only after the funder counts as no programme name.
+    if prog_a.startswith(funder_a) or prog_b.startswith(funder_b):
+        return True
+    return prog_a == prog_b
+
 def parse_email(email: dict[str, Any]) -> ParseResult:
     """Classify and extract opportunities from a single email.
 
@@ -278,7 +303,7 @@ def parse_email(email: dict[str, Any]) -> ParseResult:
         raw_opps.extend(found if isinstance(found, list) else [found])
 
     opportunities: list[FundingOpportunity] = []
-    seen: set[tuple[str, str]] = set()
+    seen: list[tuple[str, str]] = []
     for item in raw_opps:
         try:
             item = chunking.restore_links(item, links)
@@ -288,12 +313,13 @@ def parse_email(email: dict[str, Any]) -> ParseResult:
         except Exception as exc:
             logger.warning("Skipping malformed opportunity %s: %s", item, exc)
             continue
-        # Newsletters sometimes list the same fund twice.
-        key = (opp.funder_name.casefold().strip(), opp.program_name.casefold().strip())
-        if key in seen:
+        # Newsletters sometimes list the same fund twice, with the funder
+        # named a little differently, or once with no programme name.
+        key = (_name_key(opp.funder_name), _name_key(opp.program_name))
+        if any(_same_fund(key, other) for other in seen):
             logger.info("Skipping repeated opportunity %s — %s", opp.funder_name, opp.program_name)
             continue
-        seen.add(key)
+        seen.append(key)
         _clear_wrong_contact(opp, email.get("from", ""))
         _mark_if_closed(opp, (email.get("receivedDateTime") or "")[:10])
         opportunities.append(opp)
