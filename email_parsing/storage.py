@@ -40,6 +40,38 @@ FUNDING_TYPE_LABELS = {
     "individual": "Individual",
 }
 
+# Field label used in this module → Airtable field ID. Requests use the IDs, so
+# renaming a field in Airtable does not break the pipeline. Labels are the field
+# names before Dec 2026, when "Opportunity" became "Opportunity (Programme name - Funder)".
+FIELD_IDS = {
+    "Opportunity": "fldThwPrcjQ9MtMFZ",
+    "Status": "fldGn2R7nZro44uxc",
+    "Score": "fldZ5f3Ib6o0OekJn",
+    "Funder": "fld90Zpc68cAXB0I8",
+    "Programme": "fldVXMUbn038vrISi",
+    "Deadline": "fldrMbdQTLc1sv7xO",
+    "Amount Min": "fldAIykuzsX4kqUej",
+    "Amount Max": "flddVC5cNuPLxboUc",
+    "Amount Typical": "fldPNCF2a8y6UHea2",
+    "Funding Type": "fldQNXb4jhYIfTmAe",
+    "Location": "fldE43psLq0jGh7V8",
+    "Duration (Months)": "fldO814gYS3Ndk0ym",
+    "Description": "fldkgOCs67mz7MJda",
+    "Website": "fldxvUuWbpTngNJRv",
+    "Contact Name": "fldetgVq3bTPMRf1w",
+    "Contact Email": "fldZ8lsEfZ8BZrKTH",
+    "Notes": "fldnsm0uNJ3bLRFuQ",
+    "Activity Score": "fldE248OW43F8PvZM",
+    "Audience Score": "fldfg5tYJnC3civr6",
+    "Score Reasoning": "fldY98C3EL2EgPEcU",
+    "Scored At": "fldttcxJqK27RrmW3",
+    "Date Found": "fldFxPuQaPRDM2u8j",
+    "Email Subject": "fldxhdBudgVnt2meB",
+    "Email From": "fldlRO8NKKfrmOBxl",
+    "Email Received": "fldV1bWwUukSwCKks",
+    "Source ID": "fldyuBHLcXBJOHUEZ",
+}
+
 _EMAIL_RE = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
 
 
@@ -156,14 +188,16 @@ def opp_to_fields(opp: FundingOpportunity, parsed: ParsedEmail, source_id: str) 
 
 def _existing_source_ids(email_id: str) -> set[str]:
     prefix = _formula_string(f"{email_id}#")
+    source_id_field = FIELD_IDS["Source ID"]
     params = {
-        "filterByFormula": f"LEFT({{Source ID}}, LEN({prefix})) = {prefix}",
-        "fields[]": "Source ID",
+        "filterByFormula": f"LEFT({{{source_id_field}}}, LEN({prefix})) = {prefix}",
+        "fields[]": source_id_field,
+        "returnFieldsByFieldId": "true",
     }
     return {
-        rec["fields"]["Source ID"]
+        rec["fields"][source_id_field]
         for rec in _list_records(config.AIRTABLE_OPPORTUNITIES_TABLE, params)
-        if rec.get("fields", {}).get("Source ID")
+        if rec.get("fields", {}).get(source_id_field)
     }
 
 
@@ -185,7 +219,8 @@ def store_parsed_email(parsed: ParsedEmail) -> int:
         if source_id in existing:
             logger.info("Skipping %s — already in Airtable", source_id)
             continue
-        records.append({"fields": opp_to_fields(opp, parsed, source_id)})
+        fields = opp_to_fields(opp, parsed, source_id)
+        records.append({"fields": {FIELD_IDS[label]: value for label, value in fields.items()}})
 
     for start in range(0, len(records), _BATCH_SIZE):
         _request(

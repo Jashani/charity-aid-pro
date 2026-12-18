@@ -7,6 +7,8 @@ import pytest
 
 from email_parsing import config, storage
 
+SOURCE_ID = storage.FIELD_IDS["Source ID"]
+
 
 @pytest.fixture
 def airtable(monkeypatch):
@@ -17,9 +19,14 @@ def airtable(monkeypatch):
     def handler(request: httpx.Request) -> httpx.Response:
         path = request.url.path
         if request.method == "GET" and path.endswith(config.AIRTABLE_OPPORTUNITIES_TABLE):
-            assert "msg-123#" in request.url.params["filterByFormula"]
+            params = request.url.params
+            assert "msg-123#" in params["filterByFormula"]
+            # Reads use field IDs, so a renamed field does not break the duplicate check.
+            assert SOURCE_ID in params["filterByFormula"]
+            assert params["returnFieldsByFieldId"] == "true"
+            assert params["fields[]"] == SOURCE_ID
             return httpx.Response(200, json={"records": [
-                {"id": f"rec{i}", "fields": {"Source ID": sid}}
+                {"id": f"rec{i}", "fields": {SOURCE_ID: sid}}
                 for i, sid in enumerate(state["existing"])
             ]})
         if request.method == "POST":
@@ -93,7 +100,27 @@ def test_store_creates_only_new_records(airtable, opportunity, parsed_email):
     assert len(created) == 1
     assert created[0]["typecast"] is True
     [record] = created[0]["records"]
-    assert record["fields"]["Source ID"] == "msg-123#1"
+    # Writes use field IDs: the Dec 2026 rename of "Opportunity" rejected every
+    # record written by name.
+    assert record["fields"][SOURCE_ID] == "msg-123#1"
+    assert record["fields"][storage.FIELD_IDS["Opportunity"]] == "Second Fund – Example Trust"
+    assert all(key.startswith("fld") for key in record["fields"])
+
+
+def test_every_written_field_has_an_id(opportunity, parsed_email):
+    """A field written without an ID entry would crash every run that writes it.
+
+    Every optional value is set, so opp_to_fields returns every label it can write.
+    """
+    opportunity.amount_typical = 15000
+    opportunity.contact_name = "Jo Bloggs"
+    opportunity.contact_email = "jo@example.org"
+    opportunity.notes = "note"
+    opportunity.final_score = 82
+    opportunity.scored_at = parsed_email.parsed_at
+    opportunity.gating = {"score": {"activity_score": 70, "audience_score": 90, "reasoning": "Good fit"}}
+    fields = storage.opp_to_fields(opportunity, parsed_email, "msg-123#0")
+    assert set(fields) == set(storage.FIELD_IDS)
 
 
 def test_store_batches_by_ten(airtable, opportunity, parsed_email):
